@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aplikasi Gudang</title>
+<style>
+/* Layout: ruang kerja satu kolom, tab di atas, tabel padat untuk data harian */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#18222d; --muted:#5d6b7a; --line:#d9e0e7;
+  --accent:#0b5c7a; --accent-ink:#ffffff; --accent-soft:#e1f0f6; --input:#fff8d6; --input-line:#e2cf73;
+  --good:#1d7a4a; --bad:#b3362b; --total:#eaf1f5; --global:#d3e6ee;
+  --font:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12181e; --surface:#1b232b; --ink:#e6ecf1; --muted:#9aa9b8; --line:#2d3944;
+  --accent:#4fb4d8; --accent-ink:#06222c; --accent-soft:#1c3340; --input:#3a3416; --input-line:#7a6c25;
+  --good:#5fc58b; --bad:#f0897f; --total:#222e38; --global:#27424f; color-scheme:dark;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font)}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:16px;padding-block:16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:12.5px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tab{appearance:none;border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:10px 16px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{display:none}.panel.on{display:block}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.stats{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.stat{flex:1 1 180px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.stat span{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.stat b{font-size:20px;font-variant-numeric:tabular-nums}
+form.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-bottom:16px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+input,select{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--surface);min-width:0;width:100%}
+form.entry input{background:var(--input);border-color:var(--input-line)}
+button.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:8px 14px;cursor:pointer}
+button.btn:hover{background:var(--accent-soft)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.primary:hover{filter:brightness(1.1);background:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grow{flex:1}
+.tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--accent);color:var(--accent-ink);font-size:12.5px;z-index:1}
+td.n,th.n{text-align:right}
+tr.tot td{background:var(--total);font-weight:700}
+tr.glob td{background:var(--global);font-weight:700;font-size:15px}
+.ac{display:flex;gap:6px}
+.ac button{border:0;background:none;color:var(--accent);cursor:pointer;font:inherit;padding:2px 4px}
+.ac button.del{color:var(--bad)}
+.msg{color:var(--muted);padding:16px;text-align:center}
+.warn{background:#fff1d6;color:#5b3d00;border:1px solid #e3b95c;border-radius:6px;padding:8px 12px;margin-bottom:12px}
+.ctl{display:grid;grid-template-columns:120px minmax(200px,280px) 1fr;gap:12px;align-items:end;margin-bottom:12px}
+@media(max-width:700px){.ctl{grid-template-columns:1fr 1fr}.ctl .row{grid-column:1/-1}}
+.info{margin:0 0 12px;color:var(--muted)}
+.printhead{display:none}
+@media print{
+  @page{size:A4 landscape;margin:12mm}
+  body{background:#fff;color:#000;font-size:10pt}
+  .noprint,header,.tabs,.stats{display:none!important}
+  .panel{display:none!important}#tab-rekap{display:block!important}
+  .wrap{padding:0;max-width:none}
+  .printhead{display:block;margin-bottom:8px}
+  .printhead h2{margin:0;font-size:15pt}.printhead p{margin:2px 0;color:#333}
+  .tablewrap{max-height:none;overflow:visible;border:0}
+  th{position:static;background:#0b5c7a!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tr.tot td,tr.glob td{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#e3edf2!important;color:#000}
+  th,td{padding:3px 6px;font-size:9pt;border-bottom:1px solid #aaa}
+  thead{display:table-header-group}tr{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="noprint">
+  <div><h1>Aplikasi Gudang</h1><div class="sub" id="status">Data tersimpan otomatis di browser ini.</div></div>
+  <div class="row">
+    <button class="btn" id="btnBackup" type="button">Cadangkan data (.json)</button>
+    <button class="btn" id="btnRestore" type="button">Pulihkan data</button>
+    <input type="file" id="fileRestore" accept="application/json,.json" hidden>
+  </div>
+</header>
+<div id="warn" class="warn noprint" hidden></div>
+<div class="tabs noprint" role="tablist">
+  <button class="tab" role="tab" data-tab="input" aria-selected="true">Input Barang</button>
+  <button class="tab" role="tab" data-tab="retur" aria-selected="false">Retur</button>
+  <button class="tab" role="tab" data-tab="rekap" aria-selected="false">Rekap 10 Hari</button>
+</div>
+
+<section class="panel on" id="tab-input">
+  <div class="stats">
+    <div class="stat"><span>Jumlah transaksi</span><b id="si1">0</b></div>
+    <div class="stat"><span>Total jumlah barang</span><b id="si2">0</b></div>
+    <div class="stat"><span>Total nilai barang</span><b id="si3">Rp 0</b></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <form class="entry" id="formIn" autocomplete="off">
+      <label>Tanggal<input type="date" id="inT" required></label>
+      <label>Nama barang<input id="inN" list="dlNama" required placeholder="Pilih atau ketik barang baru"></label>
+      <label>Jumlah<input type="number" id="inQ" min="0" step="any" required></label>
+      <label>Satuan<input id="inS" placeholder="pcs, kg, ..."></label>
+      <label>Harga satuan (Rp)<input type="number" id="inH" min="0" step="any" required></label>
+      <div class="row"><button class="btn primary" id="inBtn" type="submit">Tambah</button><button class="btn" id="inCancel" type="button" hidden>Batal</button></div>
+    </form>
+    <div class="sub">Harga terisi otomatis dari harga terakhir barang tersebut dan boleh diubah. Barang baru: ketik namanya dan isi harga sekali.</div>
+  </div>
+  <div class="row" style="margin-bottom:8px"><input id="inFind" placeholder="Cari nama barang atau tanggal (contoh 2026-12)" style="max-width:340px"><span class="sub" id="inCount"></span></div>
+  <div class="tablewrap"><table><thead><tr><th>No</th><th>Tanggal</th><th>Nama barang</th><th class="n">Jumlah</th><th>Satuan</th><th class="n">Harga satuan</th><th class="n">Harga total</th><th></th></tr></thead><tbody id="inBody"></tbody></table></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="inMore" type="button" hidden>Tampilkan lebih banyak</button></div>
+</section>
+
+<section class="panel" id="tab-retur">
+  <div class="stats">
+    <div class="stat"><span>Transaksi retur</span><b id="sr1">0</b></div>
+    <div class="stat"><span>Total jumlah retur</span><b id="sr2">0</b></div>
+    <div class="stat"><span>Total nilai retur</span><b id="sr3">Rp 0</b></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <form class="entry" id="formRt" autocomplete="off">
+      <label>Tanggal retur<input type="date" id="rtT" required></label>
+      <label>Nama barang<input id="rtN" list="dlNama" required placeholder="Pilih barang"></label>
+      <label>Jumlah<input type="number" id="rtQ" min="0" step="any" required></label>
+      <label>Satuan<input id="rtS"></label>
+      <label>Harga satuan (Rp)<input type="number" id="rtH" min="0" step="any" required></label>
+      <div class="row"><button class="btn primary" id="rtBtn" type="submit">Tambah</button><button class="btn" id="rtCancel" type="button" hidden>Batal</button></div>
+    </form>
+    <div class="sub">Retur mengurangi nilai pada Rekap 10 Hari. Harga terisi dari harga terbaru barang di Input Barang.</div>
+  </div>
+  <div class="tablewrap"><table><thead><tr><th>No</th><th>Tanggal</th><th>Nama barang</th><th class="n">Jumlah</th><th>Satuan</th><th class="n">Harga satuan</th><th class="n">Harga total</th><th></th></tr></thead><tbody id="rtBody"></tbody></table></div>
+</section>
+
+<section class="panel" id="tab-rekap">
+  <div class="ctl noprint">
+    <label>Tahun<input type="number" id="rkY" min="2000" max="2100"></label>
+    <label>Periode<select id="rkP"></select></label>
+    <div class="row">
+      <button class="btn primary" id="btnPrint" type="button">Cetak</button>
+      <button class="btn primary" id="btnWord" type="button">Simpan Word (.docx)</button>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span>Total nilai barang</span><b id="rk1">Rp 0</b></div>
+    <div class="stat"><span>Total retur</span><b id="rk2">Rp 0</b></div>
+    <div class="stat"><span>Total bersih</span><b id="rk3">Rp 0</b></div>
+  </div>
+  <div class="printhead"><h2>REKAP PER 10 HARI</h2><p id="phInfo"></p></div>
+  <p class="info noprint" id="rkInfo"></p>
+  <div class="tablewrap"><table id="rkTable"><thead><tr>
+    <th>No</th><th>Tanggal mulai</th><th>Tanggal akhir</th><th>Periode</th><th>Nama barang</th><th class="n">Jumlah</th><th class="n">Harga satuan</th><th class="n">Harga total</th><th class="n">Jml return</th><th class="n">Total return</th><th class="n">Total (Rp)</th>
+  </tr></thead><tbody id="rkBody"></tbody></table></div>
+  <p class="sub noprint" style="margin-top:8px">10 hari ke-1 = tgl 1-10, ke-2 = tgl 11-20, ke-3 = tgl 21 sampai akhir bulan. Harga satuan adalah rata-rata bila harga berbeda dalam satu periode.</p>
+</section>
+<datalist id="dlNama"></datalist>
+</div>
+
+<script>
+const SEED={"items": [{"t": "2026-09-21", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-21", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000.0}, {"t": "2026-09-21", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000.0}, {"t": "2026-09-21", "n": "sok", "q": 12.0, "s": "", "h": 7000.0}, {"t": "2026-09-21", "n": "t.kopling vespa", "q": 1.0, "s": "", "h": 15000.0}, {"t": "2026-09-21", "n": "pres ban super", "q": 1.0, "s": "", "h": 60000.0}, {"t": "2026-09-21", "n": "universal", "q": 1.0, "s": "", "h": 15000.0}, {"t": "2026-09-21", "n": "corong", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-21", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-21", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000.0}, {"t": "2026-09-21", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000.0}, {"t": "2026-09-21", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000.0}, {"t": "2026-09-22", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000.0}, {"t": "2026-09-22", "n": "sok", "q": 11.0, "s": "", "h": 7000.0}, {"t": "2026-09-22", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000.0}, {"t": "2026-09-22", "n": "universal", "q": 1.0, "s": "", "h": 15000.0}, {"t": "2026-09-22", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000.0}, {"t": "2026-09-22", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-22", "n": "paket tools bag", "q": 1.0, "s": "", "h": 75000.0}, {"t": "2026-09-22", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000.0}, {"t": "2026-09-22", "n": "t.bearing bambu", "q": 1.0, "s": "", "h": 25000.0}, {"t": "2026-09-23", "n": "sok", "q": 4.0, "s": "", "h": 7000.0}, {"t": "2026-09-23", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000.0}, {"t": "2026-09-23", "n": "universal", "q": 5.0, "s": "", "h": 15000.0}, {"t": "2026-09-23", "n": "cakram", "q": 1.0, "s": "", "h": 6000.0}, {"t": "2026-09-23", "n": "komstir", "q": 1.0, "s": "", "h": 40000.0}, {"t": "2026-09-23", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-24", "n": "sok", "q": 1.0, "s": "", "h": 7000.0}, {"t": "2026-09-24", "n": "universal", "q": 17.0, "s": "", "h": 15000.0}, {"t": "2026-09-24", "n": "t.kopling vespa", "q": 1.0, "s": "", "h": 15000.0}, {"t": "2026-09-24", "n": "cakram", "q": 1.0, "s": "", "h": 6000.0}, {"t": "2026-09-24", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000.0}, {"t": "2026-09-24", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-24", "n": "dongkrak vespa", "q": 4.0, "s": "", "h": 20000.0}, {"t": "2026-09-24", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-24", "n": "corong", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-25", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000.0}, {"t": "2026-09-25", "n": "universal", "q": 9.0, "s": "", "h": 15000.0}, {"t": "2026-09-25", "n": "stand vespa", "q": 3.0, "s": "", "h": 90000.0}, {"t": "2026-09-25", "n": "engine stand roda", "q": 1.0, "s": "", "h": 95000.0}, {"t": "2026-09-25", "n": "sok", "q": 7.0, "s": "", "h": 7000.0}, {"t": "2026-09-25", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000.0}, {"t": "2026-09-25", "n": "corong", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-25", "n": "cakram", "q": 1.0, "s": "", "h": 6000.0}, {"t": "2026-09-25", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000.0}, {"t": "2026-09-25", "n": "t.bosh arm fatur", "q": 1.0, "s": "", "h": 35000.0}, {"t": "2026-09-25", "n": "nepel 6x6", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-25", "n": "komstir", "q": 1.0, "s": "", "h": 40000.0}, {"t": "2026-09-25", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-26", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000.0}, {"t": "2026-09-26", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000.0}, {"t": "2026-09-26", "n": "sok", "q": 5.0, "s": "", "h": 7000.0}, {"t": "2026-09-26", "n": "universal", "q": 5.0, "s": "", "h": 15000.0}, {"t": "2026-09-26", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000.0}, {"t": "2026-09-26", "n": "cakram", "q": 1.0, "s": "", "h": 6000.0}, {"t": "2026-09-26", "n": "pres ban", "q": 1.0, "s": "", "h": 28000.0}, {"t": "2026-09-28", "n": "t.bosh sok", "q": 6.0, "s": "", "h": 20000.0}, {"t": "2026-09-28", "n": "stand vespa", "q": 2.0, "s": "", "h": 90000.0}, {"t": "2026-09-28", "n": "t.bosh body vespa", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-28", "n": "skir klep", "q": 1.0, "s": "", "h": 45000.0}, {"t": "2026-09-28", "n": "universal", "q": 16.0, "s": "", "h": 15000.0}, {"t": "2026-09-28", "n": "sok", "q": 15.0, "s": "", "h": 7000.0}, {"t": "2026-09-28", "n": "cakram", "q": 4.0, "s": "", "h": 6000.0}, {"t": "2026-09-28", "n": "TO kerucut", "q": 5.0, "s": "", "h": 5000.0}, {"t": "2026-09-28", "n": "t.sil 5 pcs", "q": 2.0, "s": "", "h": 100000.0}, {"t": "2026-09-28", "n": "cukit ban", "q": 1.0, "s": "", "h": 23000.0}, {"t": "2026-09-28", "n": "nepel 6x6", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-29", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000.0}, {"t": "2026-09-29", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-29", "n": "t.per model drat", "q": 1.0, "s": "", "h": 13000.0}, {"t": "2026-09-29", "n": "pres ban", "q": 1.0, "s": "", "h": 28000.0}, {"t": "2026-09-29", "n": "universal", "q": 8.0, "s": "", "h": 15000.0}, {"t": "2026-09-29", "n": "komstir", "q": 1.0, "s": "", "h": 40000.0}, {"t": "2026-09-29", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-09-29", "n": "new pres ban", "q": 1.0, "s": "", "h": 35000.0}, {"t": "2026-09-29", "n": "sok", "q": 2.0, "s": "", "h": 7000.0}, {"t": "2026-09-29", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-09-29", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000.0}, {"t": "2026-09-30", "n": "universal", "q": 11.0, "s": "", "h": 15000.0}, {"t": "2026-09-30", "n": "sok", "q": 8.0, "s": "", "h": 7000.0}, {"t": "2026-09-30", "n": "selang 6x6", "q": 5.0, "s": "", "h": 17000.0}, {"t": "2026-09-30", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000.0}, {"t": "2026-09-30", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 10000.0}, {"t": "2026-09-30", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000.0}, {"t": "2026-09-30", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000.0}, {"t": "2026-09-30", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000.0}, {"t": "2026-10-12", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000.0}, {"t": "2026-10-12", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-10-12", "n": "sok", "q": 13.0, "s": "", "h": 7000}, {"t": "2026-10-12", "n": "universal", "q": 9.0, "s": "", "h": 15000}, {"t": "2026-10-12", "n": "t.bosh sok", "q": 6.0, "s": "", "h": 20000}, {"t": "2026-10-12", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-10-12", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-12", "n": "TBR lutfi murah", "q": 6.0, "s": "", "h": 20000.0}, {"t": "2026-10-12", "n": "plastik mounting", "q": 2.0, "s": "", "h": 7000.0}, {"t": "2026-10-12", "n": "dongkrak vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-12", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000.0}, {"t": "2026-10-12", "n": "t.bosh arm fatur", "q": 2.0, "s": "", "h": 35000}, {"t": "2026-10-13", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-10-13", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-10-13", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-10-13", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000}, {"t": "2026-10-13", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-10-13", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-10-13", "n": "filter bensin", "q": 10.0, "s": "", "h": 1000.0}, {"t": "2026-10-13", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-13", "n": "selang 6x6", "q": 1.0, "s": "", "h": 17000}, {"t": "2026-10-13", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-10-14", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-14", "n": "sok", "q": 6.0, "s": "", "h": 7000}, {"t": "2026-10-14", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-10-14", "n": "selang 6x6", "q": 1.0, "s": "", "h": 17000}, {"t": "2026-10-14", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-14", "n": "plastik mounting", "q": 3.0, "s": "", "h": 7000}, {"t": "2026-10-14", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-10-14", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-10-14", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-10-15", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-10-15", "n": "universal", "q": 2.0, "s": "", "h": 15000}, {"t": "2026-10-15", "n": "engsel tebal", "q": 3.0, "s": "", "h": 50000}, {"t": "2026-10-15", "n": "t.per model drat", "q": 2.0, "s": "", "h": 13000}, {"t": "2026-10-15", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-15", "n": "plastik mounting", "q": 1.0, "s": "", "h": 7000}, {"t": "2026-10-15", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-10-15", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-15", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-10-16", "n": "t.bosh arm", "q": 2.0, "s": "", "h": 13000}, {"t": "2026-10-16", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-16", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000}, {"t": "2026-10-16", "n": "sok", "q": 9.0, "s": "", "h": 7000}, {"t": "2026-10-16", "n": "universal", "q": 2.0, "s": "", "h": 15000}, {"t": "2026-10-16", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-10-16", "n": "corong", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-10-16", "n": "pres ban", "q": 1.0, "s": "", "h": 28000}, {"t": "2026-10-16", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-10-16", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-16", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 10000}, {"t": "2026-10-17", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000}, {"t": "2026-10-17", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-10-17", "n": "sok", "q": 8.0, "s": "", "h": 7000}, {"t": "2026-10-17", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-17", "n": "pres ban", "q": 1.0, "s": "", "h": 28000}, {"t": "2026-10-17", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-10-17", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-10-17", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-17", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-10-19", "n": "pres ban super", "q": 1.0, "s": "", "h": 60000}, {"t": "2026-10-19", "n": "sok", "q": 3.0, "s": "", "h": 7000}, {"t": "2026-10-19", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-10-19", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-10-19", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-19", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-10-19", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-19", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-19", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-19", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000}, {"t": "2026-10-20", "n": "stand vespa", "q": 2.0, "s": "", "h": 90000}, {"t": "2026-10-20", "n": "paket 2 in 1", "q": 1.0, "s": "", "h": 120000.0}, {"t": "2026-10-20", "n": "universal", "q": 8.0, "s": "", "h": 15000}, {"t": "2026-10-20", "n": "oli sok jumbo", "q": 2.0, "s": "", "h": 10000}, {"t": "2026-10-20", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-10-20", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-10-20", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-10-20", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-20", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-10-20", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-10-21", "n": "dongkrak vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-21", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-10-21", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-10-21", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-10-21", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-21", "n": "pres ban", "q": 1.0, "s": "", "h": 28000}, {"t": "2026-10-21", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-22", "n": "sok", "q": 10.0, "s": "", "h": 7000}, {"t": "2026-10-22", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-10-22", "n": "stand vespa", "q": 2.0, "s": "", "h": 90000}, {"t": "2026-10-22", "n": "t.per model drat", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-22", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-10-22", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-10-22", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-10-22", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-10-22", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-22", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-23", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-10-23", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-23", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-10-23", "n": "t.bosh sok", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-10-23", "n": "universal", "q": 3.0, "s": "", "h": 15000}, {"t": "2026-10-23", "n": "congkel body", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-10-23", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-10-24", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-24", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000}, {"t": "2026-10-24", "n": "sok", "q": 11.0, "s": "", "h": 7000}, {"t": "2026-10-24", "n": "universal", "q": 10.0, "s": "", "h": 15000}, {"t": "2026-10-24", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-24", "n": "sil sok", "q": 2.0, "s": "", "h": 3000.0}, {"t": "2026-10-24", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000}, {"t": "2026-10-24", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-24", "n": "potong rantai", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-10-24", "n": "cukit ban", "q": 1.0, "s": "", "h": 23000}, {"t": "2026-10-24", "n": "kunci klep", "q": 1.0, "s": "", "h": 6000.0}, {"t": "2026-10-24", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-10-24", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-24", "n": "pres ban", "q": 1.0, "s": "", "h": 28000}, {"t": "2026-10-24", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-10-26", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-10-26", "n": "sok", "q": 8.0, "s": "", "h": 7000}, {"t": "2026-10-26", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-10-26", "n": "stand vespa", "q": 2.0, "s": "", "h": 90000}, {"t": "2026-10-26", "n": "kunci bak magnet", "q": 1.0, "s": "", "h": 3000.0}, {"t": "2026-10-26", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-10-26", "n": "cakram", "q": 7.0, "s": "", "h": 6000}, {"t": "2026-10-26", "n": "t.bosh sok", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-10-26", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 10000}, {"t": "2026-10-26", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-10-27", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-10-27", "n": "cakram", "q": 8.0, "s": "", "h": 6000}, {"t": "2026-10-27", "n": "pres ban", "q": 4.0, "s": "", "h": 28000}, {"t": "2026-10-27", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-27", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-10-27", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-10-27", "n": "t.bosh body vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-27", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-10-27", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-28", "n": "t.per cvt", "q": 2.0, "s": "", "h": 45000}, {"t": "2026-10-28", "n": "sok", "q": 9.0, "s": "", "h": 7000}, {"t": "2026-10-28", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-10-28", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-10-28", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-10-28", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-10-28", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-28", "n": "nepel 6x6", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-28", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-28", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 10000}, {"t": "2026-10-28", "n": "sil sok", "q": 2.0, "s": "", "h": 3000}, {"t": "2026-10-29", "n": "stand vespa", "q": 2.0, "s": "", "h": 90000}, {"t": "2026-10-29", "n": "universal", "q": 9.0, "s": "", "h": 15000}, {"t": "2026-10-29", "n": "sok", "q": 11.0, "s": "", "h": 7000}, {"t": "2026-10-29", "n": "t.bosh arm", "q": 2.0, "s": "", "h": 13000}, {"t": "2026-10-29", "n": "TO kerucut", "q": 5.0, "s": "", "h": 5000}, {"t": "2026-10-29", "n": "TBR lutfi murah", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-10-29", "n": "congkel body", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-29", "n": "cakram", "q": 5.0, "s": "", "h": 6000}, {"t": "2026-10-29", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-10-29", "n": "lepas komstir", "q": 1.0, "s": "", "h": 20000.0}, {"t": "2026-10-29", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-29", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-10-29", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-29", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-29", "n": "filter bensin", "q": 1.0, "s": "", "h": 1000}, {"t": "2026-10-29", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-10-29", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-10-30", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-30", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-10-30", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-10-30", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-30", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-10-30", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-30", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-30", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-10-30", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-31", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000}, {"t": "2026-10-31", "n": "t.bosh body vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-31", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-10-31", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-10-31", "n": "sok", "q": 2.0, "s": "", "h": 7000}, {"t": "2026-10-31", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-10-31", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-10-31", "n": "t.per model drat", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-10-31", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-31", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-31", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-02", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-02", "n": "sok mio", "q": 2.0, "s": "", "h": 42000.0}, {"t": "2026-11-02", "n": "sok", "q": 13.0, "s": "", "h": 7000}, {"t": "2026-11-02", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-02", "n": "universal", "q": 18.0, "s": "", "h": 15000}, {"t": "2026-11-02", "n": "t.bosh sok", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-02-11", "n": "engsel tebal PTS", "q": 1.0, "s": "", "h": 42000.0}, {"t": "2026-11-02", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-02", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-02-02", "n": "TBR lutfi murah", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-02-02", "n": "pres ban", "q": 2.0, "s": "", "h": 30000.0}, {"t": "2026-02-02", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-02-02", "n": "congkel body", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-02-02", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-02-02", "n": "potong rantai", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-03", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-03", "n": "sok", "q": 12.0, "s": "", "h": 7000}, {"t": "2026-11-03", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-03", "n": "universal", "q": 8.0, "s": "", "h": 15000}, {"t": "2026-11-03", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-03", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-03", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-03", "n": "sok mio", "q": 2.0, "s": "", "h": 42000}, {"t": "2026-11-03", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000}, {"t": "2026-11-03", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-04", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-04", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-04", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-04", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-04", "n": "sok", "q": 8.0, "s": "", "h": 7000}, {"t": "2026-11-04", "n": "TBR lutfi murah", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-11-04", "n": "sok vario 125/150 LED", "q": 1.0, "s": "", "h": 55000.0}, {"t": "2026-11-04", "n": "sok mio", "q": 3.0, "s": "", "h": 42000}, {"t": "2026-11-04", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-11-04", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-04", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-04", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-05", "n": "universal", "q": 9.0, "s": "", "h": 15000}, {"t": "2026-11-05", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-05", "n": "sok", "q": 8.0, "s": "", "h": 7000}, {"t": "2026-11-05", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-05", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-05", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-05", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-06", "n": "t.bosh arm", "q": 2.0, "s": "", "h": 13000}, {"t": "2026-11-06", "n": "sok mio", "q": 3.0, "s": "", "h": 42000}, {"t": "2026-11-06", "n": "plastik mounting", "q": 5.0, "s": "", "h": 7000}, {"t": "2026-11-06", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-11-06", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-06", "n": "congkel body", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-06", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-06", "n": "stand vespa", "q": 3.0, "s": "", "h": 90000}, {"t": "2026-11-06", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-06", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-06", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-07", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-11-07", "n": "universal", "q": 12.0, "s": "", "h": 15000}, {"t": "2026-11-07", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-07", "n": "komstir", "q": 2.0, "s": "", "h": 40000}, {"t": "2026-11-07", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-07", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-07", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-07", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 10000}, {"t": "2026-11-07", "n": "stand vespa", "q": 1.0, "s": "", "h": 90000}, {"t": "2026-11-07", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-09", "n": "universal", "q": 13.0, "s": "", "h": 15000}, {"t": "2026-11-09", "n": "t.per model drat", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-09", "n": "gemuk", "q": 1.0, "s": "", "h": 5000.0}, {"t": "2026-11-09", "n": "sok mio", "q": 7.0, "s": "", "h": 42000}, {"t": "2026-11-09", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-09", "n": "sok", "q": 9.0, "s": "", "h": 7000}, {"t": "2026-11-09", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-09", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-09", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-09", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-10", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-11-10", "n": "sok vario 125/150 LED", "q": 1.0, "s": "", "h": 55000}, {"t": "2026-11-10", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-10", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-10", "n": "sok mio", "q": 1.0, "s": "", "h": 42000}, {"t": "2026-11-10", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-10", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-11-10", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-10", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-10", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-11-10", "n": "sok beat karbu", "q": 1.0, "s": "", "h": 55000.0}, {"t": "2026-11-10", "n": "sok beat injeksi", "q": 1.0, "s": "", "h": 55000.0}, {"t": "2026-11-11", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-11-11", "n": "universal", "q": 10.0, "s": "", "h": 15000}, {"t": "2026-11-11", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-11", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-11-11", "n": "sok", "q": 6.0, "s": "", "h": 7000}, {"t": "2026-11-11", "n": "sok mio", "q": 7.0, "s": "", "h": 42000}, {"t": "2026-11-11", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-11", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-11-11", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-11", "n": "komstir", "q": 2.0, "s": "", "h": 40000}, {"t": "2026-11-12", "n": "sok", "q": 11.0, "s": "", "h": 7000}, {"t": "2026-11-12", "n": "cakram", "q": 4.0, "s": "", "h": 6000}, {"t": "2026-11-12", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-12", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-12", "n": "stand vespa", "q": 3.0, "s": "", "h": 95000.0}, {"t": "2026-11-12", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-12", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-11-12", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-11-12", "n": "t.bosh sok", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-11-12", "n": "sok vario 125/150 LED", "q": 1.0, "s": "", "h": 55000}, {"t": "2026-11-12", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-12", "n": "t.per model drat", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-12", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-12", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-11-12", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-13", "n": "universal", "q": 8.0, "s": "", "h": 15000}, {"t": "2026-11-13", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-11-13", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-13", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-13", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-14", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-11-14", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-11-14", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-14", "n": "nepel 6x6", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-14", "n": "t.bosh karet vespa", "q": 1.0, "s": "", "h": 15000.0}, {"t": "2026-11-14", "n": "sok mio", "q": 6.0, "s": "", "h": 42000}, {"t": "2026-11-14", "n": "selang 6x6", "q": 1.0, "s": "", "h": 17000}, {"t": "2026-11-14", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-14", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-14", "n": "sok beat injeksi", "q": 1.0, "s": "", "h": 55000}, {"t": "2026-11-14", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-11-14", "n": "oli sok jumbo", "q": 2.0, "s": "", "h": 11000.0}, {"t": "2026-11-14", "n": "sil sok", "q": 4.0, "s": "", "h": 4000.0}, {"t": "2026-11-14", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-14", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-14", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-14", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-11-16", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-16", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-16", "n": "universal", "q": 9.0, "s": "", "h": 15000}, {"t": "2026-11-16", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-16", "n": "sil sok", "q": 2.0, "s": "", "h": 4000}, {"t": "2026-11-16", "n": "sok", "q": 14.0, "s": "", "h": 7000}, {"t": "2026-11-16", "n": "komstir", "q": 2.0, "s": "", "h": 40000}, {"t": "2026-11-16", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-16", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-16", "n": "sok mio", "q": 3.0, "s": "", "h": 42000}, {"t": "2026-11-16", "n": "engsel tebal", "q": 2.0, "s": "", "h": 50000}, {"t": "2026-11-16", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-16", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-16", "n": "nepel 6x6", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-17", "n": "sok", "q": 13.0, "s": "", "h": 7000}, {"t": "2026-11-17", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-17", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-17", "n": "universal", "q": 3.0, "s": "", "h": 15000}, {"t": "2026-11-17", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-17", "n": "pres ban", "q": 2.0, "s": "", "h": 30000}, {"t": "2026-11-17", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-17", "n": "sok vario 125/150 LED", "q": 2.0, "s": "", "h": 55000}, {"t": "2026-11-17", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-17", "n": "stand vespa", "q": 4.0, "s": "", "h": 95000}, {"t": "2026-11-17", "n": "paket tools bag", "q": 1.0, "s": "", "h": 75000}, {"t": "2026-11-18", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-11-18", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-18", "n": "k.pentil", "q": 10.0, "s": "", "h": 1700.0}, {"t": "2026-11-18", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-18", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-18", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-11-18", "n": "universal", "q": 10.0, "s": "", "h": 15000}, {"t": "2026-11-18", "n": "t.bosh body vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-18", "n": "sok mio", "q": 1.0, "s": "", "h": 42000}, {"t": "2026-11-18", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-19", "n": "kunci bak magnet", "q": 1.0, "s": "", "h": 3000}, {"t": "2026-11-19", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-11-19", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-11-19", "n": "universal", "q": 3.0, "s": "", "h": 15000}, {"t": "2026-11-19", "n": "t.bosh body vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-19", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-19", "n": "sok beat injeksi", "q": 2.0, "s": "", "h": 55000}, {"t": "2026-11-19", "n": "stand vespa", "q": 1.0, "s": "", "h": 95000}, {"t": "2026-11-19", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-20", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-11-20", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-11-20", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-11-20", "n": "sil sok", "q": 1.0, "s": "", "h": 4000}, {"t": "2026-11-20", "n": "pres ban", "q": 2.0, "s": "", "h": 30000}, {"t": "2026-11-20", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-20", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-20", "n": "t.bosh arm fatur", "q": 1.0, "s": "", "h": 35000}, {"t": "2026-11-20", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-20", "n": "lepas komstir", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-20", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-20", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-21", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-21", "n": "universal", "q": 10.0, "s": "", "h": 15000}, {"t": "2026-11-21", "n": "sok", "q": 9.0, "s": "", "h": 7000}, {"t": "2026-11-21", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-21", "n": "selang 6x6", "q": 1.0, "s": "", "h": 17000}, {"t": "2026-11-21", "n": "t.sil 5 pcs", "q": 2.0, "s": "", "h": 100000}, {"t": "2026-11-21", "n": "sok mio", "q": 2.0, "s": "", "h": 42000}, {"t": "2026-11-21", "n": "stand vespa", "q": 1.0, "s": "", "h": 95000}, {"t": "2026-11-21", "n": "t.keling kopling", "q": 1.0, "s": "", "h": 25000.0}, {"t": "2026-11-21", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-11-21", "n": "sok vario 125/150 LED", "q": 1.0, "s": "", "h": 55000}, {"t": "2026-11-21", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-21", "n": "sok beat injeksi", "q": 1.0, "s": "", "h": 55000}, {"t": "2026-11-21", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-23", "n": "dongkrak vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-23", "n": "t.sil 5 pcs", "q": 2.0, "s": "", "h": 100000}, {"t": "2026-11-23", "n": "universal", "q": 13.0, "s": "", "h": 15000}, {"t": "2026-11-23", "n": "sok", "q": 17.0, "s": "", "h": 7000}, {"t": "2026-11-23", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-23", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-23", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-11-23", "n": "TO kerucut", "q": 5.0, "s": "", "h": 5000}, {"t": "2026-11-23", "n": "sok mio", "q": 4.0, "s": "", "h": 42000}, {"t": "2026-11-23", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-23", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-23", "n": "oli sok jumbo", "q": 2.0, "s": "", "h": 11000}, {"t": "2026-11-23", "n": "gergaji", "q": 1.0, "s": "", "h": 6000.0}, {"t": "2026-11-23", "n": "stand vespa", "q": 1.0, "s": "", "h": 95000}, {"t": "2026-11-24", "n": "sok", "q": 6.0, "s": "", "h": 7000}, {"t": "2026-11-24", "n": "universal", "q": 8.0, "s": "", "h": 15000}, {"t": "2026-11-24", "n": "cakram", "q": 5.0, "s": "", "h": 6000}, {"t": "2026-11-24", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-24", "n": "t.bosh arm fatur", "q": 1.0, "s": "", "h": 35000}, {"t": "2026-11-24", "n": "sok mio", "q": 1.0, "s": "", "h": 42000}, {"t": "2026-11-25", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-25", "n": "sok mio", "q": 4.0, "s": "", "h": 42000}, {"t": "2026-11-25", "n": "sok", "q": 10.0, "s": "", "h": 7000}, {"t": "2026-11-25", "n": "TO kerucut", "q": 6.0, "s": "", "h": 5000}, {"t": "2026-11-25", "n": "sil sok", "q": 1.0, "s": "", "h": 4000}, {"t": "2026-11-25", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-11-25", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-11-25", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-25", "n": "corong", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-25", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-11-26", "n": "t.sil 5 pcs", "q": 2.0, "s": "", "h": 100000}, {"t": "2026-11-26", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-26", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-26", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-26", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-11-26", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-11-26", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-26", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-27", "n": "skir klep", "q": 1.0, "s": "", "h": 50000.0}, {"t": "2026-11-27", "n": "k.pentil", "q": 5.0, "s": "", "h": 1700}, {"t": "2026-11-27", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-11-27", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-11-27", "n": "sok", "q": 6.0, "s": "", "h": 7000}, {"t": "2026-11-27", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-11-27", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-27", "n": "t.sil 5 pcs", "q": 2.0, "s": "", "h": 100000}, {"t": "2026-11-27", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-27", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-28", "n": "sok", "q": 6.0, "s": "", "h": 7000}, {"t": "2026-11-28", "n": "universal", "q": 3.0, "s": "", "h": 15000}, {"t": "2026-11-28", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-11-28", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 11000}, {"t": "2026-11-28", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-11-28", "n": "dongkrak vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-11-30", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-11-30", "n": "universal", "q": 14.0, "s": "", "h": 15000}, {"t": "2026-11-30", "n": "TO kerucut", "q": 3.0, "s": "", "h": 5000}, {"t": "2026-11-30", "n": "stand vespa", "q": 1.0, "s": "", "h": 95000}, {"t": "2026-11-30", "n": "TBR lutfi murah", "q": 4.0, "s": "", "h": 20000}, {"t": "2026-11-30", "n": "pres ban", "q": 2.0, "s": "", "h": 30000}, {"t": "2026-11-30", "n": "t.bosh arm fatur", "q": 1.0, "s": "", "h": 35000}, {"t": "2026-11-30", "n": "sok", "q": 12.0, "s": "", "h": 7000}, {"t": "2026-11-30", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-11-30", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-30", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-11-30", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-01", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-12-01", "n": "sok mio", "q": 1.0, "s": "", "h": 42000}, {"t": "2026-12-01", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-12-01", "n": "t.bosh arm", "q": 2.0, "s": "", "h": 13000}, {"t": "2026-12-01", "n": "komstir", "q": 2.0, "s": "", "h": 40000}, {"t": "2026-12-01", "n": "lepas komstir", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-01", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-12-01", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-12-01", "n": "t.sil 5 pcs", "q": 4.0, "s": "", "h": 100000}, {"t": "2026-12-01", "n": "nepel 6x6", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-01", "n": "sok", "q": 1.0, "s": "", "h": 7000}, {"t": "2026-12-01", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-02", "n": "universal", "q": 4.0, "s": "", "h": 15000}, {"t": "2026-12-02", "n": "cakram", "q": 4.0, "s": "", "h": 6000}, {"t": "2026-12-02", "n": "sok", "q": 15.0, "s": "", "h": 7000}, {"t": "2026-12-02", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-12-02", "n": "t.bosh arm", "q": 4.0, "s": "", "h": 13000}, {"t": "2026-12-02", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-12-02", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-12-02", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 11000}, {"t": "2026-12-02", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-02", "n": "stand vespa", "q": 2.0, "s": "", "h": 95000}, {"t": "2026-12-02", "n": "t.kopling vespa", "q": 1.0, "s": "", "h": 15000}, {"t": "2026-12-02", "n": "jok vespa", "q": 1.0, "s": "", "h": 310000.0}, {"t": "2026-12-03", "n": "dongkrak vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-12-03", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-03", "n": "universal", "q": 13.0, "s": "", "h": 15000}, {"t": "2026-12-03", "n": "sok", "q": 9.0, "s": "", "h": 7000}, {"t": "2026-12-03", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-12-03", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000}, {"t": "2026-12-03", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 11000}, {"t": "2026-12-03", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-12-03", "n": "t.sil 5 pcs", "q": 2.0, "s": "", "h": 100000}, {"t": "2026-12-03", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-03", "n": "t.bosh body vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-04", "n": "universal", "q": 2.0, "s": "", "h": 15000}, {"t": "2026-12-04", "n": "cakram", "q": 3.0, "s": "", "h": 6000}, {"t": "2026-12-04", "n": "sok", "q": 2.0, "s": "", "h": 7000}, {"t": "2026-12-04", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-04", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-12-04", "n": "t.bosh sok", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-12-04", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-12-05", "n": "dongkrak vespa", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-12-05", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-12-05", "n": "universal", "q": 5.0, "s": "", "h": 15000}, {"t": "2026-12-05", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-12-05", "n": "gergaji", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-05", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-12-05", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-12-05", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-05", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-05", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-07", "n": "sok", "q": 7.0, "s": "", "h": 7000}, {"t": "2026-12-07", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-07", "n": "universal", "q": 4.0, "s": "", "h": 15000}, {"t": "2026-12-07", "n": "t.bosh sok", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-12-07", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-12-07", "n": "kunci bak magnet", "q": 1.0, "s": "", "h": 3000}, {"t": "2026-12-07", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-07", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-12-07", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-12-07", "n": "t.per model drat", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-12-07", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-08", "n": "k.pentil", "q": 185.0, "s": "", "h": 1600.0}, {"t": "2026-12-08", "n": "corong", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-12-08", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000}, {"t": "2026-12-08", "n": "amril", "q": 1.0, "s": "", "h": 15000.0}, {"t": "2026-12-08", "n": "t.sil 5 pcs", "q": 1.0, "s": "", "h": 100000}, {"t": "2026-12-08", "n": "sok", "q": 8.0, "s": "", "h": 7000}, {"t": "2026-12-08", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-12-08", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-12-08", "n": "engsel tebal PTS", "q": 1.0, "s": "", "h": 42000}, {"t": "2026-12-08", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-08", "n": "stand vespa", "q": 1.0, "s": "", "h": 95000}, {"t": "2026-12-09", "n": "paket tools bag", "q": 1.0, "s": "", "h": 75000}, {"t": "2026-12-09", "n": "TBR lutfi murah", "q": 2.0, "s": "", "h": 20000}, {"t": "2026-12-09", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-12-09", "n": "stand vespa", "q": 1.0, "s": "", "h": 95000}, {"t": "2026-12-09", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-09", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-09", "n": "universal", "q": 6.0, "s": "", "h": 15000}, {"t": "2026-12-09", "n": "TO kerucut", "q": 4.0, "s": "", "h": 5000}, {"t": "2026-12-09", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-09", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-09", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-12-10", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-12-10", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-12-10", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-10", "n": "universal", "q": 2.0, "s": "", "h": 15000}, {"t": "2026-12-10", "n": "gergaji", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-11", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-12-11", "n": "cakram", "q": 2.0, "s": "", "h": 6000}, {"t": "2026-12-11", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-12-11", "n": "sok", "q": 8.0, "s": "", "h": 7000}, {"t": "2026-12-11", "n": "congkel body", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-12-11", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-12-11", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 11000}, {"t": "2026-12-11", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-11", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-12-11", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-12", "n": "stand vespa", "q": 2.0, "s": "", "h": 95000}, {"t": "2026-12-12", "n": "dongkrak vespa", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-12", "n": "t.per cvt", "q": 1.0, "s": "", "h": 45000}, {"t": "2026-12-12", "n": "universal", "q": 7.0, "s": "", "h": 15000}, {"t": "2026-12-12", "n": "t.bosh arm", "q": 1.0, "s": "", "h": 13000}, {"t": "2026-12-12", "n": "sok", "q": 12.0, "s": "", "h": 7000}, {"t": "2026-12-12", "n": "TO kerucut", "q": 2.0, "s": "", "h": 5000}, {"t": "2026-12-12", "n": "cakram", "q": 1.0, "s": "", "h": 6000}, {"t": "2026-12-12", "n": "komstir", "q": 1.0, "s": "", "h": 40000}, {"t": "2026-12-12", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-12-12", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-12-12", "n": "t.keling kopling", "q": 1.0, "s": "", "h": 25000}, {"t": "2026-12-12", "n": "oli sok jumbo", "q": 1.0, "s": "", "h": 11000}], "rets": [{"t": "2026-10-20", "n": "sok", "q": 4.0, "s": "", "h": 7000}, {"t": "2026-10-20", "n": "universal", "q": 1.0, "s": "", "h": 15000}, {"t": "2026-10-20", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-20", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-22", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-22", "n": "TBR lutfi murah", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-10-22", "n": "universal", "q": 1.0, "s": "", "h": 15000}, {"t": "2026-10-22", "n": "sok", "q": 1.0, "s": "", "h": 7000}, {"t": "2026-10-22", "n": "engsel tebal", "q": 1.0, "s": "", "h": 50000}, {"t": "2026-10-22", "n": "new pres ban", "q": 1.0, "s": "", "h": 35000}, {"t": "2026-11-02", "n": "sok", "q": 1.0, "s": "", "h": 7000}, {"t": "2026-11-02", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-02", "n": "TO kerucut", "q": 1.0, "s": "", "h": 5000}, {"t": "2026-11-11", "n": "TBR lutfi murah", "q": 3.0, "s": "", "h": 20000}, {"t": "2026-11-11", "n": "sok mio", "q": 2.0, "s": "", "h": 42000}, {"t": "2026-11-11", "n": "t.bosh sok", "q": 1.0, "s": "", "h": 20000}, {"t": "2026-11-11", "n": "sok", "q": 3.0, "s": "", "h": 7000}, {"t": "2026-11-11", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-11-25", "n": "pres ban", "q": 1.0, "s": "", "h": 30000}, {"t": "2026-12-02", "n": "sok", "q": 1.0, "s": "", "h": 7000}, {"t": "2026-12-02", "n": "t.kruk as vespa", "q": 1.0, "s": "", "h": 40000}]};
+const KEY="gudang_rekap10_v1";
+const BULAN=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const $=id=>document.getElementById(id);
+let state={items:[],rets:[],nextId:1}, storageOK=true;
+
+/* ---------- penyimpanan ---------- */
+function seedState(){
+  let id=1;
+  return {items:SEED.items.map(r=>({id:id++,...r})),rets:SEED.rets.map(r=>({id:id++,...r})),nextId:id};
+}
+function load(){
+  try{const s=localStorage.getItem(KEY); if(s){state=JSON.parse(s);return;}}catch(e){storageOK=false}
+  state=seedState(); save();
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));
+    $("status").textContent="Tersimpan otomatis di browser ini ("+new Date().toLocaleTimeString("id-ID")+").";}
+  catch(e){storageOK=false;showWarn();}
+}
+function showWarn(){
+  const w=$("warn");
+  if(!storageOK){w.hidden=false;w.textContent="Browser tidak mengizinkan penyimpanan. Data hanya ada selama halaman terbuka. Gunakan Cadangkan data secara berkala.";}
+}
+function download(name,blob){
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+
+/* ---------- util ---------- */
+const nf=new Intl.NumberFormat("id-ID",{maximumFractionDigits:2});
+const rp=v=>"Rp "+nf.format(Math.round(v||0));
+const num=v=>nf.format(v);
+const key=s=>String(s).trim().toLowerCase();
+const pad=n=>String(n).padStart(2,"0");
+const fmt=iso=>iso?iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4):"";
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function lastPrice(name){
+  const k=key(name);
+  for(let i=state.items.length-1;i>=0;i--) if(key(state.items[i].n)===k && state.items[i].h!=="" && state.items[i].h!=null) return state.items[i].h;
+  return null;
+}
+function knownNames(){
+  const seen=new Map();
+  state.items.forEach(r=>{const k=key(r.n);if(!seen.has(k))seen.set(k,r.n)});
+  return [...seen.values()];
+}
+function refreshNames(){$("dlNama").innerHTML=knownNames().map(n=>`<option value="${esc(n)}">`).join("")}
+
+/* ---------- tab ---------- */
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x===b));
+  document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("on",p.id==="tab-"+b.dataset.tab));
+  try{localStorage.setItem(KEY+"_tab",b.dataset.tab)}catch(e){}
+  if(b.dataset.tab==="rekap")renderRekap();
+}));
+
+/* ---------- form generik (input & retur) ---------- */
+function setupForm(cfg){
+  const f=$(cfg.form), T=$(cfg.p+"T"),N=$(cfg.p+"N"),Q=$(cfg.p+"Q"),S=$(cfg.p+"S"),H=$(cfg.p+"H");
+  let editing=null, auto=true;
+  T.value=today();
+  H.addEventListener("input",()=>auto=false);
+  const fill=()=>{ if(!N.value.trim())return; const p=lastPrice(N.value); if(p!=null && (auto||H.value==="")){H.value=p;auto=true;} };
+  N.addEventListener("change",fill); N.addEventListener("blur",fill);
+  f.addEventListener("submit",e=>{
+    e.preventDefault();
+    const rec={t:T.value,n:N.value.trim(),q:parseFloat(Q.value),s:S.value.trim(),h:parseFloat(H.value)};
+    if(!rec.t||!rec.n||isNaN(rec.q)||isNaN(rec.h))return;
+    const list=state[cfg.list];
+    if(editing!=null){const r=list.find(x=>x.id===editing);Object.assign(r,rec);}
+    else list.push({id:state.nextId++,...rec});
+    cfg.reset(); save(); renderAll();
+    N.focus();
+  });
+  cfg.reset=()=>{editing=null;auto=true;Q.value="";S.value=S.value;N.value="";H.value="";$(cfg.p+"Btn").textContent="Tambah";$(cfg.p+"Cancel").hidden=true;};
+  $(cfg.p+"Cancel").addEventListener("click",cfg.reset);
+  cfg.edit=id=>{
+    const r=state[cfg.list].find(x=>x.id===id); if(!r)return;
+    editing=id;auto=false;T.value=r.t;N.value=r.n;Q.value=r.q;S.value=r.s||"";H.value=r.h;
+    $(cfg.p+"Btn").textContent="Simpan perubahan";$(cfg.p+"Cancel").hidden=false;f.scrollIntoView({block:"center"});
+  };
+  cfg.del=id=>{
+    if(!confirm("Hapus baris ini?"))return;
+    state[cfg.list]=state[cfg.list].filter(x=>x.id!==id); if(editing===id)cfg.reset(); save(); renderAll();
+  };
+}
+const FIN={form:"formIn",p:"in",list:"items"}, FRT={form:"formRt",p:"rt",list:"rets"};
+setupForm(FIN); setupForm(FRT);
+
+/* ---------- render input & retur ---------- */
+let inLimit=200;
+function rowHtml(r,i,kind){
+  return `<tr><td>${i}</td><td>${fmt(r.t)}</td><td>${esc(r.n)}</td><td class="n">${num(r.q)}</td><td>${esc(r.s||"")}</td><td class="n">${num(r.h)}</td><td class="n">${num(r.q*r.h)}</td>
+  <td><div class="ac"><button type="button" data-k="${kind}" data-a="edit" data-id="${r.id}">Ubah</button><button type="button" class="del" data-k="${kind}" data-a="del" data-id="${r.id}">Hapus</button></div></td></tr>`;
+}
+function renderInput(){
+  const q=$("inFind").value.trim().toLowerCase();
+  const idx=state.items.map((r,i)=>({r,i:i+1})).filter(x=>!q||key(x.r.n).includes(q)||x.r.t.includes(q)||fmt(x.r.t).includes(q));
+  idx.sort((a,b)=>b.r.t.localeCompare(a.r.t)||b.i-a.i);
+  const shown=idx.slice(0,inLimit);
+  $("inBody").innerHTML=shown.length?shown.map(x=>rowHtml(x.r,x.i,"in")).join(""):`<tr><td colspan="8" class="msg">Belum ada data.</td></tr>`;
+  $("inCount").textContent=`Menampilkan ${shown.length} dari ${idx.length} baris`;
+  $("inMore").hidden=idx.length<=inLimit;
+  $("si1").textContent=num(state.items.length);
+  $("si2").textContent=num(state.items.reduce((a,r)=>a+r.q,0));
+  $("si3").textContent=rp(state.items.reduce((a,r)=>a+r.q*r.h,0));
+}
+function renderRetur(){
+  const idx=state.rets.map((r,i)=>({r,i:i+1})).sort((a,b)=>b.r.t.localeCompare(a.r.t)||b.i-a.i);
+  $("rtBody").innerHTML=idx.length?idx.map(x=>rowHtml(x.r,x.i,"rt")).join(""):`<tr><td colspan="8" class="msg">Belum ada retur.</td></tr>`;
+  $("sr1").textContent=num(state.rets.length);
+  $("sr2").textContent=num(state.rets.reduce((a,r)=>a+r.q,0));
+  $("sr3").textContent=rp(state.rets.reduce((a,r)=>a+r.q*r.h,0));
+}
+$("inFind").addEventListener("input",()=>{inLimit=200;renderInput()});
+$("inMore").addEventListener("click",()=>{inLimit+=300;renderInput()});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-a]"); if(!b)return;
+  const cfg=b.dataset.k==="in"?FIN:FRT, id=+b.dataset.id;
+  b.dataset.a==="edit"?cfg.edit(id):cfg.del(id);
+});
+
+/* ---------- rekap 10 hari ---------- */
+function periodStart(iso){const d=+iso.slice(8,10);return iso.slice(0,8)+(d<=10?"01":d<=20?"11":"21")}
+function periodEnd(start){
+  const d=+start.slice(8,10), y=+start.slice(0,4), m=+start.slice(5,7);
+  if(d===1)return start.slice(0,8)+"10"; if(d===11)return start.slice(0,8)+"20";
+  return start.slice(0,8)+pad(new Date(y,m,0).getDate());
+}
+function periodLabel(start){
+  const d=+start.slice(8,10);
+  return (d===1?"1-10 ":d===11?"11-20 ":"21-akhir ")+BULAN[+start.slice(5,7)-1];
+}
+function periodOptions(){
+  const o=["Terbaru","Sebelumnya","Semua"];
+  BULAN.forEach(b=>{o.push("1-10 "+b,"11-20 "+b,"21-akhir "+b)});
+  return o;
+}
+function computeRekap(year,pilih){
+  const yp=String(year)+"-";
+  const starts=new Set();
+  state.items.forEach(r=>{if(r.t.startsWith(yp))starts.add(periodStart(r.t))});
+  const sorted=[...starts].sort();
+  let show;
+  if(pilih==="Semua")show=sorted;
+  else if(pilih==="Terbaru")show=sorted.slice(-1);
+  else if(pilih==="Sebelumnya")show=sorted.length>1?[sorted[sorted.length-2]]:[];
+  else show=sorted.filter(s=>periodLabel(s)===pilih);
+  const order=new Map(); let o=0;
+  state.items.forEach(r=>{const k=key(r.n);if(!order.has(k))order.set(k,{o:o++,n:r.n})});
+  state.rets.forEach(r=>{const k=key(r.n);if(!order.has(k))order.set(k,{o:o++,n:r.n})});
+  const agg=new Map(); // start -> Map(name -> {F,H,I,J})
+  const get=(s,k)=>{if(!agg.has(s))agg.set(s,new Map());const m=agg.get(s);if(!m.has(k))m.set(k,{F:0,H:0,I:0,J:0});return m.get(k)};
+  const showSet=new Set(show);
+  state.items.forEach(r=>{const s=periodStart(r.t);if(showSet.has(s)){const a=get(s,key(r.n));a.F+=r.q;a.H+=r.q*r.h}});
+  state.rets.forEach(r=>{const s=periodStart(r.t);if(showSet.has(s)){const a=get(s,key(r.n));a.I+=r.q;a.J+=r.q*r.h}});
+  const rows=[]; let no=0; const G={F:0,H:0,I:0,J:0};
+  show.forEach(s=>{
+    const m=agg.get(s)||new Map(); const T={F:0,H:0,I:0,J:0};
+    const lbl=periodLabel(s), e=periodEnd(s);
+    [...m.entries()].sort((a,b)=>order.get(a[0]).o-order.get(b[0]).o).forEach(([k,a])=>{
+      const g=a.F>0&&a.H>0?a.H/a.F:(a.I>0?a.J/a.I:null);
+      rows.push({type:"item",no:++no,s,e,lbl,name:order.get(k).n,F:a.F,G:g,H:a.H,I:a.I,J:a.J,K:a.H-a.J});
+      T.F+=a.F;T.H+=a.H;T.I+=a.I;T.J+=a.J;
+    });
+    rows.push({type:"tot",s,e,lbl,name:"TOTAL "+lbl,F:T.F,H:T.H,I:T.I,J:T.J,K:T.H-T.J});
+    G.F+=T.F;G.H+=T.H;G.I+=T.I;G.J+=T.J;
+  });
+  const total={F:G.F,H:G.H,I:G.I,J:G.J,K:G.H-G.J};
+  if(show.length)rows.push({type:"glob",name:"TOTAL GLOBAL",...total});
+  let info;
+  if(pilih==="Semua")info="Menampilkan: semua periode "+year;
+  else if(show.length===1)info="Menampilkan: "+periodLabel(show[0])+" "+year;
+  else if(pilih==="Terbaru"||pilih==="Sebelumnya")info="Tidak ada periode untuk ditampilkan pada tahun "+year;
+  else info="Menampilkan: "+pilih+" "+year+" (tidak ada data)";
+  return {rows,total,info,show};
+}
+let lastRekap=null;
+function renderRekap(){
+  const year=parseInt($("rkY").value)||new Date().getFullYear();
+  const pilih=$("rkP").value;
+  try{localStorage.setItem(KEY+"_rk",JSON.stringify({year,pilih}))}catch(e){}
+  const R=lastRekap=computeRekap(year,pilih);
+  $("rkInfo").textContent=R.info; $("phInfo").textContent=R.info+"  |  Dicetak "+fmt(today());
+  $("rk1").textContent=rp(R.total.H);$("rk2").textContent=rp(R.total.J);$("rk3").textContent=rp(R.total.K);
+  const c=v=>v==null?"":num(v);
+  $("rkBody").innerHTML=R.rows.length?R.rows.map(r=>{
+    if(r.type==="item")return `<tr><td>${r.no}</td><td>${fmt(r.s)}</td><td>${fmt(r.e)}</td><td>${r.lbl}</td><td>${esc(r.name)}</td><td class="n">${num(r.F)}</td><td class="n">${c(r.G)}</td><td class="n">${num(r.H)}</td><td class="n">${num(r.I)}</td><td class="n">${num(r.J)}</td><td class="n">${num(r.K)}</td></tr>`;
+    const cls=r.type==="tot"?"tot":"glob";
+    return `<tr class="${cls}"><td></td><td>${r.s?fmt(r.s):""}</td><td>${r.e?fmt(r.e):""}</td><td>${r.lbl||""}</td><td>${esc(r.name)}</td><td class="n">${num(r.F)}</td><td></td><td class="n">${num(r.H)}</td><td class="n">${num(r.I)}</td><td class="n">${num(r.J)}</td><td class="n">${num(r.K)}</td></tr>`;
+  }).join(""):`<tr><td colspan="11" class="msg">Tidak ada data pada periode ini.</td></tr>`;
+}
+$("rkP").innerHTML=periodOptions().map(p=>`<option>${p}</option>`).join("");
+$("rkY").addEventListener("input",renderRekap); $("rkP").addEventListener("change",renderRekap);
+$("btnPrint").addEventListener("click",()=>{renderRekap();window.print()});
+
+/* ---------- Word (.docx) tanpa pustaka ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],central=[];let off=0;
+  const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1)),dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate());
+  files.forEach(f=>{
+    const nm=enc.encode(f.name),data=enc.encode(f.data),crc=crc32(data);
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);
+    lh.setUint16(10,dt,true);lh.setUint16(12,dd,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);
+    lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);
+    ch.setUint16(12,dt,true);ch.setUint16(14,dd,true);ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);
+    ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    central.push(new Uint8Array(ch.buffer),nm);
+    off+=30+nm.length+data.length;
+  });
+  const csize=central.reduce((a,b)=>a+b.length,0);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,csize,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+}
+const xe=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function wPara(text,{b=false,sz=20,jc="left",after=60}={}){
+  return `<w:p><w:pPr><w:spacing w:after="${after}"/><w:jc w:val="${jc}"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>${b?"<w:b/>":""}<w:sz w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${xe(text)}</w:t></w:r></w:p>`;
+}
+function wCell(text,w,{b=false,jc="left",fill=null,color=null}={}){
+  return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${fill?`<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`:""}</w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20"/><w:jc w:val="${jc}"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>${b?"<w:b/>":""}${color?`<w:color w:val="${color}"/>`:""}<w:sz w:val="17"/></w:rPr><w:t xml:space="preserve">${xe(text)}</w:t></w:r></w:p></w:tc>`;
+}
+function buildDocx(R){
+  const W=[450,1150,1150,1500,2600,900,1300,1500,900,1400,1500];
+  const H=["No","Tanggal mulai","Tanggal akhir","Periode","Nama barang","Jumlah","Harga satuan","Harga total","Jml return","Total return","Total (Rp)"];
+  const J=["left","left","left","left","left","right","right","right","right","right","right"];
+  let t=`<w:tbl><w:tblPr><w:tblW w:w="${W.reduce((a,b)=>a+b,0)}" w:type="dxa"/><w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="8A98A6"/>`).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${W.map(w=>`<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`;
+  t+=`<w:tr><w:trPr><w:tblHeader/></w:trPr>${H.map((h,i)=>wCell(h,W[i],{b:true,jc:J[i]==="right"?"right":"left",fill:"0B5C7A",color:"FFFFFF"})).join("")}</w:tr>`;
+  R.rows.forEach(r=>{
+    const isT=r.type!=="item", fill=r.type==="glob"?"CFE2EA":isT?"E6EEF3":null;
+    const vals=[r.no||"",r.s?fmt(r.s):"",r.e?fmt(r.e):"",r.lbl||"",r.name,num(r.F),r.G==null||r.type!=="item"?"":num(r.G),num(r.H),num(r.I),num(r.J),num(r.K)];
+    t+=`<w:tr><w:trPr><w:cantSplit/></w:trPr>${vals.map((v,i)=>wCell(v,W[i],{b:isT,jc:J[i],fill})).join("")}</w:tr>`;
+  });
+  t+="</w:tbl>";
+  const body=wPara("REKAP PER 10 HARI",{b:true,sz:32,after:40})+wPara(R.info,{sz:20})+wPara("Dicetak "+fmt(today()),{sz:18,after:160})+t+
+   `<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr>`;
+  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
+  return zipStore([
+    {name:"[Content_Types].xml",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
+    {name:"_rels/.rels",data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
+    {name:"word/document.xml",data:doc}
+  ]);
+}
+$("btnWord").addEventListener("click",()=>{
+  renderRekap();
+  const name="Rekap 10 Hari "+(lastRekap.show.length===1?periodLabel(lastRekap.show[0])+" "+$("rkY").value:$("rkP").value+" "+$("rkY").value)+".docx";
+  download(name,buildDocx(lastRekap));
+});
+
+/* ---------- cadangan ---------- */
+$("btnBackup").addEventListener("click",()=>download("Cadangan Gudang "+today()+".json",new Blob([JSON.stringify(state)],{type:"application/json"})));
+$("btnRestore").addEventListener("click",()=>$("fileRestore").click());
+$("fileRestore").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(!Array.isArray(d.items)||!Array.isArray(d.rets))throw new Error("format");
+    if(!confirm("Data saat ini akan diganti dengan isi file cadangan. Lanjutkan?"))return;
+    state={items:d.items,rets:d.rets,nextId:d.nextId||(Math.max(0,...d.items.map(x=>x.id||0),...d.rets.map(x=>x.id||0))+1)};
+    save();renderAll();
+  }catch(err){alert("File cadangan tidak valid.")}
+  e.target.value="";
+});
+
+function renderAll(){refreshNames();renderInput();renderRetur();renderRekap()}
+
+/* ---------- mulai ---------- */
+load(); showWarn();
+let sv={};try{sv=JSON.parse(localStorage.getItem(KEY+"_rk")||"{}")}catch(e){}
+const latestYear=state.items.reduce((m,r)=>Math.max(m,+r.t.slice(0,4)),0)||new Date().getFullYear();
+$("rkY").value=sv.year||latestYear; $("rkP").value=sv.pilih||"Terbaru";
+renderAll();
+try{const t=localStorage.getItem(KEY+"_tab");if(t&&t!=="input")document.querySelector(`.tab[data-tab="${t}"]`).click()}catch(e){}
+</script>
+</body>
+</html>
